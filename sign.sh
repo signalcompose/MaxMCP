@@ -74,10 +74,10 @@ if ! security find-identity -v -p codesigning | grep -q "Developer ID Applicatio
     echo "Check with: security find-identity -v -p codesigning"
     exit 1
 fi
-echo "[1/6] Signing identity: $SIGN_IDENTITY"
+echo "[1/7] Signing identity: $SIGN_IDENTITY"
 
 # --- Sign nested dylibs first (inside-out) -------------------------------
-echo "[2/6] Signing bundled dylibs..."
+echo "[2/7] Signing bundled dylibs..."
 for dylib in "$MXO"/Contents/Frameworks/*.dylib; do
     [ -e "$dylib" ] || continue
     chmod u+w "$dylib"   # Homebrew dylibs are installed read-only

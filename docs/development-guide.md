@@ -681,10 +681,13 @@ codesign --verify --strict --verbose=2 package/MaxMCP/externals/maxmcp.mxo
 ```
 
 > **Note:** the initial release targets **arm64 only** (Apple Silicon).
-> `package-info.json` declares `platform: ["aarch64"]` accordingly. Universal
-> Binary (arm64 + x86_64) is a follow-up — it requires universal builds of
-> `libwebsockets` and `openssl`, both permissively licensed (MIT / Apache 2.0)
-> and therefore free to rebuild and bundle.
+> Do not declare this as `os.macintosh.platform: ["aarch64"]` in
+> `package-info.json`: with `aarch64` alone, Max rejects the package
+> ("64-bit architecture unsupported"). The requirement is stated in the
+> package README instead. Universal Binary (arm64 + x86_64) is a follow-up —
+> it requires universal builds of `libwebsockets` and `openssl`, both
+> permissively licensed (MIT / Apache 2.0) and therefore free to rebuild and
+> bundle.
 
 ---
 
