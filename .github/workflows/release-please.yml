@@ -20,8 +20,8 @@ jobs:
       - uses: googleapis/release-please-action@v4
         id: release
         # Do not set `release-type` here: it makes the action ignore
-        # release-please-config.json, including the extra-files entry that
-        # keeps package-info.json's version in sync.
+        # release-please-config.json, including the extra-files entries that
+        # keep the versions in package-info.json and src/mcp_server.cpp in sync.
 
   trigger-assets:
     needs: release-please

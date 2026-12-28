@@ -117,6 +117,7 @@ target_include_directories(test_tool_routing
 target_compile_definitions(test_tool_routing
     PRIVATE
     MAXMCP_TEST_MODE
+    PACKAGE_INFO_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../package/MaxMCP/package-info.json"
 )
 
 target_link_libraries(test_tool_routing

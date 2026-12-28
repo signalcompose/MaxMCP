@@ -18,6 +18,8 @@
 #include "tools/tool_common.h"
 #include "tools/utility_tools.h"
 
+#include <fstream>
+
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
@@ -261,6 +263,19 @@ TEST_F(MCPServerRoutingTest, InitializeResponse) {
     EXPECT_EQ(response["result"]["protocolVersion"], "2024-11-05");
     EXPECT_EQ(response["result"]["serverInfo"]["name"], "maxmcp");
     EXPECT_TRUE(response["result"]["capabilities"].contains("tools"));
+}
+
+// Both versions are bumped by Release Please; a mismatch means one of them was missed.
+TEST_F(MCPServerRoutingTest, InitializeReportsPackageVersion) {
+    std::ifstream file(PACKAGE_INFO_PATH);
+    ASSERT_TRUE(file.is_open()) << PACKAGE_INFO_PATH;
+    json package_info = json::parse(file);
+
+    json request = {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "initialize"}};
+    auto response = send_request(request);
+
+    ASSERT_TRUE(response.contains("result"));
+    EXPECT_EQ(response["result"]["serverInfo"]["version"], package_info["version"]);
 }
 
 TEST_F(MCPServerRoutingTest, UnknownMethodError) {
