@@ -54,7 +54,7 @@ When reporting a vulnerability, please include:
 When using MaxMCP:
 
 - **Keep Updated**: Always use the latest version
-- **Network Security**: WebSocket connections should be on localhost (127.0.0.1) or secured networks
+- **Network Security**: Do not forward or proxy the WebSocket port (7400) to other machines; anyone who can reach it can control Max
 - **Dependency Updates**: Monitor for updates to bundled libraries (OpenSSL, libwebsockets)
 - **Max Patches**: Be cautious when loading untrusted Max patches
 
@@ -63,8 +63,9 @@ When using MaxMCP:
 ### WebSocket Connection
 
 - MaxMCP bridge uses WebSocket on `ws://localhost:7400` by default
-- This is **intended for local development** only
-- For production use, ensure the WebSocket port is not exposed to untrusted networks
+- The server listens on the loopback interface only (`127.0.0.1` and `::1`), so other machines cannot connect to it
+- Connections that send an `Origin` header are rejected, so web pages cannot connect to it
+- Any program running on the same Mac can still connect; keep untrusted software off the machine that runs Max
 
 ### Bundled Libraries
 

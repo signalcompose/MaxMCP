@@ -26,6 +26,10 @@
 #include <iostream>
 #include <sstream>
 
+// Reported to MCP clients in serverInfo. Release Please updates this line: keep the marker
+// comment, and do not edit the number by hand.
+static constexpr const char* SERVER_VERSION = "1.2.0";  // x-release-please-version
+
 // Static member initialization
 MCPServer* MCPServer::instance_ = nullptr;
 
@@ -159,7 +163,7 @@ json MCPServer::handle_request(const json& req) {
                 {"result",
                  {{"protocolVersion", client_protocol_version},  // Echo client's version
                   {"capabilities", {{"tools", {{"listChanged", true}}}}},
-                  {"serverInfo", {{"name", "maxmcp"}, {"version", "1.1.0"}}}}}};
+                  {"serverInfo", {{"name", "maxmcp"}, {"version", SERVER_VERSION}}}}}};
 
     } else if (method == "tools/list") {
         // Return list of available tools (aggregated from all modules)

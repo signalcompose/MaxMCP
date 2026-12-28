@@ -59,6 +59,28 @@ class TestWebSocketClient {
     }
 
     /**
+     * Set Origin header (not sent by default, matching the MCP bridge)
+     * @param origin Origin header value (e.g., "https://example.com")
+     */
+    void set_origin(const std::string& origin) {
+        origin_ = origin;
+    }
+
+    /**
+     * Set address to connect to (default: "localhost")
+     */
+    void set_address(const std::string& address) {
+        address_ = address;
+    }
+
+    /**
+     * Omit the Sec-WebSocket-Protocol header
+     */
+    void omit_subprotocol() {
+        send_subprotocol_ = false;
+    }
+
+    /**
      * Check if connected
      */
     bool is_connected() const {
@@ -70,6 +92,9 @@ class TestWebSocketClient {
     struct lws_context* context_;
     bool connected_;
     std::string auth_header_;
+    std::string origin_;
+    std::string address_ = "localhost";
+    bool send_subprotocol_ = true;
 
     // Message queue
     std::queue<std::string> message_queue_;

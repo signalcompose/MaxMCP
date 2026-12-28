@@ -59,6 +59,10 @@ class WebSocketServer {
 
     /**
      * Start the server
+     *
+     * Listens on the loopback interface only. Connections carrying an Origin header
+     * (i.e. from web browsers) are rejected.
+     *
      * @return true if started successfully
      */
     bool start();

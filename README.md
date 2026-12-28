@@ -187,7 +187,7 @@ See [docs/mcp-tools-reference.md](docs/mcp-tools-reference.md) for full paramete
 
 ## Development Status
 
-**Current Version**: v1.1.0 ✅
+**Current Version**: see the [latest release](https://github.com/signalcompose/MaxMCP/releases/latest)
 
 ✅ **Completed**:
 - Phase 1: Core external objects, WebSocket server

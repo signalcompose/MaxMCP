@@ -57,6 +57,8 @@ Max/MSP Patches
 **Library**: libwebsockets
 **Protocol**: WebSocket over TCP
 **Default Port**: 7400
+**Listen Address**: Loopback interface only (`127.0.0.1` and `::1`)
+**Origin Policy**: Handshakes with an `Origin` header are rejected (web browsers cannot connect)
 **Message Format**: JSON-RPC 2.0 (text frames)
 
 **Connection Flow**:

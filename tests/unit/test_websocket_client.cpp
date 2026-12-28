@@ -100,11 +100,12 @@ bool TestWebSocketClient::connect(const std::string& url) {
     struct lws_client_connect_info ccinfo = {0};
     ccinfo.context = context_;
     ccinfo.port = port;
-    ccinfo.address = "localhost";
+    ccinfo.address = address_.c_str();
     ccinfo.path = "/";
     ccinfo.host = "localhost";
-    ccinfo.origin = "localhost";
-    ccinfo.protocol = "mcp";
+    ccinfo.origin = origin_.empty() ? nullptr : origin_.c_str();
+    ccinfo.protocol = send_subprotocol_ ? "mcp" : nullptr;
+    ccinfo.local_protocol_name = "mcp";
     ccinfo.pwsi = &wsi_;
     // Auth header will be added in LWS_CALLBACK_CLIENT_APPEND_HANDSHAKE_HEADER
 

@@ -31,9 +31,6 @@ This bridge is packaged as a single executable binary using [pkg](https://github
 
 # Connect with authentication
 ./dist/maxmcp-bridge ws://localhost:7400 secret-token-123
-
-# Connect to remote server
-./dist/maxmcp-bridge wss://remote.example.com:7400 auth-token
 ```
 
 ### Claude Code Configuration
@@ -66,19 +63,7 @@ Add to `~/.claude.json`:
 }
 ```
 
-**Remote Connection**:
-
-```json
-{
-  "mcpServers": {
-    "maxmcp-remote": {
-      "type": "stdio",
-      "command": "/Users/yamato/Documents/Max 9/Packages/MaxMCP/bin/maxmcp-bridge",
-      "args": ["wss://remote.example.com:7400", "your-auth-token"]
-    }
-  }
-}
-```
+**Local connections only**: The bridge must run on the same Mac as Max. The MaxMCP server listens on the loopback interface only, so it does not accept connections from other machines. It also rejects connections that send an `Origin` header (web browsers).
 
 ---
 

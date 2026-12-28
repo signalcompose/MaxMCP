@@ -26,10 +26,17 @@
 
 #include <chrono>
 #include <future>
+#include <ifaddrs.h>
 #include <thread>
+#include <unistd.h>
 
+#include <arpa/inet.h>
 #include <gtest/gtest.h>
+#include <net/if.h>
+#include <netinet/in.h>
 #include <nlohmann/json.hpp>
+#include <sys/socket.h>
+#include <sys/time.h>
 
 // WebSocket client for testing (will be implemented)
 #include "test_websocket_client.h"
@@ -44,7 +51,7 @@ class WebSocketServerTest : public ::testing::Test {
     void SetUp() override {
         // Start server on test port
         server = new WebSocketServer(TEST_PORT);
-        server->start();
+        ASSERT_TRUE(server->start());
 
         // Wait for server to be ready (reduced from 100ms)
         std::this_thread::sleep_for(50ms);
@@ -240,7 +247,7 @@ TEST_F(WebSocketServerTest, AuthenticationRequired) {
     delete server;
 
     server = new WebSocketServer(TEST_PORT, "secret-token-123");
-    server->start();
+    ASSERT_TRUE(server->start());
     std::this_thread::sleep_for(100ms);
 
     // Connection without auth header should fail
@@ -256,7 +263,7 @@ TEST_F(WebSocketServerTest, AuthenticationWithValidToken) {
     delete server;
 
     server = new WebSocketServer(TEST_PORT, "secret-token-123");
-    server->start();
+    ASSERT_TRUE(server->start());
     std::this_thread::sleep_for(100ms);
 
     // Connection with valid auth header
@@ -273,7 +280,7 @@ TEST_F(WebSocketServerTest, AuthenticationWithInvalidToken) {
     delete server;
 
     server = new WebSocketServer(TEST_PORT, "secret-token-123");
-    server->start();
+    ASSERT_TRUE(server->start());
     std::this_thread::sleep_for(100ms);
 
     // Connection with invalid auth header
@@ -283,6 +290,122 @@ TEST_F(WebSocketServerTest, AuthenticationWithInvalidToken) {
 
     EXPECT_FALSE(connected);
     EXPECT_EQ(server->get_client_count(), 0);
+}
+
+// ============================================================================
+// Connection Restriction Tests
+// ============================================================================
+
+// First non-loopback IPv4 address of this machine (empty if there is none)
+static std::string find_external_ipv4() {
+    struct ifaddrs* addrs = nullptr;
+    if (getifaddrs(&addrs) != 0) {
+        return "";
+    }
+    std::string result;
+    for (auto* a = addrs; a && result.empty(); a = a->ifa_next) {
+        if (!a->ifa_addr || a->ifa_addr->sa_family != AF_INET || !(a->ifa_flags & IFF_UP) ||
+            (a->ifa_flags & IFF_LOOPBACK)) {
+            continue;
+        }
+        char buf[INET_ADDRSTRLEN];
+        auto* sin = reinterpret_cast<struct sockaddr_in*>(a->ifa_addr);
+        if (inet_ntop(AF_INET, &sin->sin_addr, buf, sizeof(buf))) {
+            result = buf;
+        }
+    }
+    freeifaddrs(addrs);
+    return result;
+}
+
+// Send a raw handshake with the given extra header line and return the server's reply.
+// Needed because the libwebsockets client cannot send an empty Origin header.
+static std::string raw_handshake(int port, const std::string& extra_header) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) {
+        return "socket error";
+    }
+    struct timeval timeout = {2, 0};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+
+    struct sockaddr_in addr = {};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<uint16_t>(port));
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+    std::string reply = "connect error";
+    if (connect(fd, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) == 0) {
+        std::string request = "GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\n"
+                              "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
+                              "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                              "Sec-WebSocket-Protocol: mcp\r\n" +
+                              extra_header + "\r\n";
+        send(fd, request.data(), request.size(), 0);
+        char buf[512];
+        ssize_t n = recv(fd, buf, sizeof(buf), 0);
+        reply = n > 0 ? std::string(buf, static_cast<size_t>(n)) : "";
+    }
+    close(fd);
+    return reply;
+}
+
+TEST_F(WebSocketServerTest, StartFailsWhenPortInUse) {
+    WebSocketServer second(TEST_PORT);
+    EXPECT_FALSE(second.start());
+    EXPECT_FALSE(second.is_running());
+}
+
+TEST_F(WebSocketServerTest, AcceptsIPv4Loopback) {
+    TestWebSocketClient client;
+    client.set_address("127.0.0.1");
+    EXPECT_TRUE(client.connect("ws://127.0.0.1:" + std::to_string(TEST_PORT)));
+}
+
+TEST_F(WebSocketServerTest, AcceptsIPv6Loopback) {
+    TestWebSocketClient client;
+    client.set_address("::1");
+    EXPECT_TRUE(client.connect("ws://[::1]:" + std::to_string(TEST_PORT)));
+}
+
+TEST_F(WebSocketServerTest, RejectsNonLoopbackAddress) {
+    std::string address = find_external_ipv4();
+    if (address.empty()) {
+        GTEST_SKIP() << "No non-loopback IPv4 address available";
+    }
+    TestWebSocketClient client;
+    client.set_address(address);
+    EXPECT_FALSE(client.connect("ws://" + address + ":" + std::to_string(TEST_PORT)));
+    EXPECT_EQ(server->get_client_count(), 0);
+}
+
+TEST_F(WebSocketServerTest, RejectsAnyOriginHeader) {
+    for (const char* origin :
+         {"https://example.com", "http://localhost:3000", "http://127.0.0.1", "null"}) {
+        TestWebSocketClient client;
+        client.set_origin(origin);
+        EXPECT_FALSE(client.connect("ws://localhost:" + std::to_string(TEST_PORT))) << origin;
+    }
+    EXPECT_EQ(server->get_client_count(), 0);
+}
+
+TEST_F(WebSocketServerTest, RejectsEmptyOriginHeader) {
+    // Control: the same handshake without Origin is accepted
+    EXPECT_NE(raw_handshake(TEST_PORT, "").find(" 101 "), std::string::npos);
+
+    EXPECT_EQ(raw_handshake(TEST_PORT, "Origin:\r\n").find(" 101 "), std::string::npos);
+    EXPECT_EQ(raw_handshake(TEST_PORT, "Origin: \r\n").find(" 101 "), std::string::npos);
+}
+
+TEST_F(WebSocketServerTest, RejectsOriginWithoutSubprotocol) {
+    // Control: omitting the subprotocol alone does not cause a rejection
+    TestWebSocketClient control;
+    control.omit_subprotocol();
+    EXPECT_TRUE(control.connect("ws://localhost:" + std::to_string(TEST_PORT)));
+
+    TestWebSocketClient client;
+    client.omit_subprotocol();
+    client.set_origin("https://example.com");
+    EXPECT_FALSE(client.connect("ws://localhost:" + std::to_string(TEST_PORT)));
 }
 
 // ============================================================================

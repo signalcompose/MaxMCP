@@ -9,7 +9,7 @@
  *   maxmcp-bridge [options] [ws_url] [auth_token]
  *   maxmcp-bridge --port 18081
  *   maxmcp-bridge ws://localhost:7400
- *   maxmcp-bridge wss://remote:7400 secret-token-123
+ *   maxmcp-bridge ws://localhost:7400 secret-token-123
  *
  * Options:
  *   --port <number>  WebSocket port (default: 18081)
