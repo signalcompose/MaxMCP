@@ -19,8 +19,9 @@ jobs:
     steps:
       - uses: googleapis/release-please-action@v4
         id: release
-        with:
-          release-type: simple
+        # Do not set `release-type` here: it makes the action ignore
+        # release-please-config.json, including the extra-files entry that
+        # keeps package-info.json's version in sync.
 
   trigger-assets:
     needs: release-please
