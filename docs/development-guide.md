@@ -531,19 +531,15 @@ valgrind --leak-check=full --tool=memcheck build/maxmcp.mxo
 ### 9.1 Build for Distribution
 
 ```bash
-# Build and deploy
-./build.sh Release && ./deploy.sh
-
-# macOS Universal Binary (arm64 + x86_64) - manual
-cmake -B build -S . \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
-cmake --build build
+# Build, sign, and deploy (macOS, arm64 only)
+./build.sh Release && ./sign.sh && ./deploy.sh
 
 # Windows 64-bit (future)
 # cmake -B build -S . -G "Visual Studio 17 2022" -A x64
 # cmake --build build --config Release
 ```
+
+See 9.4 for signing, and 9.5 for publishing the signed zip to a GitHub release.
 
 ### 9.2 Package Structure
 
@@ -649,19 +645,32 @@ This is handled by [`sign.sh`](../sign.sh).
 
 #### One-time: store notarization credentials
 
+This stores the credentials in the keychain under the profile "MaxMCPNotary".
+With an App Store Connect API key:
+
+```bash
+./sign.sh --setup-credentials --key AuthKey_XXXX.p8 --key-id <KEY_ID> --issuer <ISSUER_ID>
+```
+
+Or answer the prompts (API key, or Apple ID / Team ID / app-specific password):
+
 ```bash
 ./sign.sh --setup-credentials
-# Stores credentials in the keychain under the profile "MaxMCPNotary".
-# Provide the App Store Connect API key (--key AuthKey_XXXX.p8 --key-id <KEY_ID>
-# --issuer <ISSUER_ID>), or Apple ID / Team ID / app-specific password.
 ```
 
 #### Sign + notarize + staple
 
+Build the external (`package/MaxMCP/externals/maxmcp.mxo`), then sign,
+notarize, and staple it:
+
 ```bash
-./build.sh Release      # produces package/MaxMCP/externals/maxmcp.mxo
-./sign.sh --sign-only   # optional: sign + verify only (quick cert check)
-./sign.sh               # sign + notarize + staple
+./build.sh Release && ./sign.sh
+```
+
+To check the certificate quickly without notarizing:
+
+```bash
+./sign.sh --sign-only
 ```
 
 `sign.sh` signs the bundled dylibs first (`libcrypto`, `libssl`,
@@ -688,6 +697,70 @@ codesign --verify --strict --verbose=2 package/MaxMCP/externals/maxmcp.mxo
 > it requires universal builds of `libwebsockets` and `openssl`, both
 > permissively licensed (MIT / Apache 2.0) and therefore free to rebuild and
 > bundle.
+
+### 9.5 Publishing the Signed Release Zip
+
+CI does not sign. When a release is created, `release-assets.yml` attaches an
+**ad-hoc-signed** zip that Gatekeeper rejects on other Macs. After every
+release, replace it by hand with a signed and notarized one. Do this right
+away: until then, users download the rejected build.
+
+Run steps 2–5 in the same terminal, starting at the repository root. **If a
+step stops partway, fix the cause and do not continue to the next step.**
+
+1. Merge the Release Please PR, then wait for the "Release Assets" workflow to
+   finish. Uploading earlier makes the workflow fail on the existing files.
+2. Build and sign from the release tag. The commands stop before building if
+   there are uncommitted changes, stray files in the package, or a version that
+   does not match the tag. The previous external is removed so that no outdated
+   dylibs remain in the bundle. Continue only if the output ends with
+   "Sign & Notarize Complete" and its closing notes:
+
+   ```bash
+   TAG=vX.Y.Z
+   git fetch --tags &&
+     test -z "$(git status --porcelain --untracked-files=no)" &&
+     git switch --detach "$TAG" &&
+     test -z "$(git status --porcelain package/MaxMCP)" &&
+     grep "\"version\": \"${TAG#v}\"" package/MaxMCP/package-info.json &&
+     rm -rf package/MaxMCP/externals &&
+     ./build.sh Release --clean &&
+     ./sign.sh
+   ```
+
+   If it stops without a message, run `git status` to find the changes.
+
+3. Create the zip and its checksum. Use the same file names as CI, and leave
+   out `node_modules` (users install it from `00-index.maxpat`):
+
+   ```bash
+   ZIP="MaxMCP-${TAG}-macos-arm64.zip"
+   cd package &&
+     rm -f "$ZIP" &&
+     zip -ry "$ZIP" MaxMCP -x 'MaxMCP/support/bridge/node_modules/*' '*.DS_Store' &&
+     shasum -a 256 "$ZIP" > checksums.txt
+   ```
+
+4. Check the zip itself, not only the build output. Continue only if the output
+   ends with "The validate action worked!":
+
+   ```bash
+   CHECK_DIR="$(mktemp -d)" &&
+     unzip -q "$ZIP" -d "$CHECK_DIR" &&
+     codesign --verify --strict --verbose=2 "$CHECK_DIR/MaxMCP/externals/maxmcp.mxo" &&
+     xcrun stapler validate "$CHECK_DIR/MaxMCP/externals/maxmcp.mxo"
+   ```
+
+5. Replace both files on the release, then return to the repository root and
+   switch back to your branch:
+
+   ```bash
+   gh release upload "$TAG" "$ZIP" checksums.txt --clobber
+   cd ..
+   ```
+
+6. Download the zip in a browser on a clean Mac, and confirm that Max loads
+   `[maxmcp]` without a Gatekeeper dialog.
 
 ---
 

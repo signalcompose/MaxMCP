@@ -78,7 +78,7 @@ open ~/Documents/Max\ 9/Packages/MaxMCP/examples/00-index.maxpat
 Click the install button in the patch. It runs `npm install` for the bridge via `node.script` (`support/bridge/npm-install.js`).
 
 ### STEP 2 — Start the MaxMCP Agent
-Click the **`start`** message connected to `[maxmcp @mode agent]`. The Max Console should log that the WebSocket server started on port 7400. (Send `stop` to shut it down.)
+The agent (`[maxmcp @mode agent]`) starts automatically on port 7400 when the patch opens, so no action is needed. Click **`stop`** to shut it down and **`start`** to restart it. Clicking `start` while it is running only logs `Agent already running on port 7400`.
 
 ### STEP 3 — Configure Claude Code
 Run the command shown in the patch:
@@ -142,7 +142,7 @@ Included in `examples/`:
 
 ### Agent won't start
 - Check that port 7400 is available: `lsof -i :7400`
-- Verify the `start` message reached `[maxmcp @mode agent]`
+- Click `start`: the Max Console logs `Agent already running` if the agent is up, or `Agent restarted` if it had stopped
 - Check the Max Console for error messages
 
 ### Claude Code can't connect

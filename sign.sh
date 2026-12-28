@@ -18,7 +18,8 @@
 #   3. Stored notarization credentials (one-time, see --setup-credentials)
 #
 # Usage:
-#   ./sign.sh --setup-credentials   # one-time: store Apple notary credentials
+#   ./sign.sh --setup-credentials [notarytool options]
+#                                   # one-time: store Apple notary credentials
 #   ./sign.sh                       # sign + notarize + staple
 #   ./sign.sh --sign-only           # sign + verify, skip notarization
 #
@@ -47,18 +48,34 @@ BUNDLE_ID="${MAXMCP_BUNDLE_ID:-com.signalcompose.maxmcp}"
 # --- One-time credential setup -------------------------------------------
 # Stores an App Store Connect API key (or Apple ID app-specific password)
 # in the keychain under $NOTARY_PROFILE so notarytool can run unattended.
+# Extra arguments are passed through to notarytool.
 if [ "${1:-}" = "--setup-credentials" ]; then
+    shift
     echo "Storing notarization credentials under profile: $NOTARY_PROFILE"
-    echo "You will be prompted for Apple ID / Team ID / app-specific password,"
-    echo "or pass an App Store Connect API key. See:"
+    echo "Any credentials not passed as arguments are prompted for. See:"
     echo "  xcrun notarytool store-credentials --help"
     echo ""
-    xcrun notarytool store-credentials "$NOTARY_PROFILE"
+    xcrun notarytool store-credentials "$NOTARY_PROFILE" "$@"
     exit 0
 fi
 
+# Reject anything unrecognized, so a typo never triggers a notarization upload.
+usage() {
+    echo "Usage: $0 [--sign-only]"
+    echo "       $0 --setup-credentials [notarytool options]"
+}
+
 SIGN_ONLY=false
-[ "${1:-}" = "--sign-only" ] && SIGN_ONLY=true
+for arg in "$@"; do
+    case "$arg" in
+        --sign-only) SIGN_ONLY=true ;;
+        *)
+            echo "Unknown argument: $arg"
+            usage
+            exit 1
+            ;;
+    esac
+done
 
 # --- Pre-flight checks ---------------------------------------------------
 echo "=== MaxMCP Sign & Notarize ==="

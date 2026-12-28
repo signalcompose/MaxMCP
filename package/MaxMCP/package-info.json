@@ -31,7 +31,11 @@
       "maxmcp.mxo"
     ],
     "support": [
-      "maxmcp-bridge"
+      "bridge/websocket-mcp-bridge.js",
+      "bridge/bridge-launcher.js",
+      "bridge/npm-install.js",
+      "bridge/package.json",
+      "bridge/package-lock.json"
     ],
     "help": [
       "maxmcp.maxhelp"
