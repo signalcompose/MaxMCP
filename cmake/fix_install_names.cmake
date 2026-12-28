@@ -189,56 +189,45 @@ message(STATUS "=== Install names fixed ===")
 message(STATUS "")
 message(STATUS "=== Verification ===")
 
-execute_process(
-    COMMAND otool -L "${EXECUTABLE}"
-    OUTPUT_VARIABLE EXEC_DEPS
-    RESULT_VARIABLE OTOOL_RESULT
-)
-if(NOT OTOOL_RESULT EQUAL 0)
-    message(FATAL_ERROR "Verification failed: otool -L could not read ${EXECUTABLE}")
-endif()
-message(STATUS "Executable dependencies:\n${EXEC_DEPS}")
+# Helper: Fail if a binary depends on anything outside the bundle, Max, or macOS.
+# Allowed paths are listed instead of known Homebrew prefixes, because Homebrew
+# can be installed anywhere.
+function(verify_dependencies BINARY_PATH)
+    get_filename_component(BINARY_NAME "${BINARY_PATH}" NAME)
+    execute_process(
+        COMMAND otool -L "${BINARY_PATH}"
+        OUTPUT_VARIABLE DEPS
+        RESULT_VARIABLE OTOOL_RESULT
+    )
+    if(NOT OTOOL_RESULT EQUAL 0)
+        message(FATAL_ERROR "Verification failed: otool -L could not read ${BINARY_PATH}")
+    endif()
+    message(STATUS "${BINARY_NAME} dependencies:\n${DEPS}")
 
-# Validate that no Homebrew paths remain in executable
-if(EXEC_DEPS MATCHES "/opt/homebrew|/usr/local/Cellar|/usr/local/opt")
-    message(FATAL_ERROR "Verification FAILED: Homebrew paths still present in executable")
-endif()
+    # Dependency lines start with a tab; the header line does not
+    string(REGEX MATCHALL "\t[^\n]+" DEP_LINES "${DEPS}")
+    if(NOT DEP_LINES)
+        message(FATAL_ERROR "Verification failed: no dependencies found in ${BINARY_PATH}")
+    endif()
+    foreach(DEP_LINE IN LISTS DEP_LINES)
+        string(REGEX REPLACE "^\t(.*) \\(compatibility.*$" "\\1" DEP_PATH "${DEP_LINE}")
+        if(DEP_PATH MATCHES "^@loader_path/")
+            # Bundled: the file must exist in the bundle
+            get_filename_component(BINARY_DIR "${BINARY_PATH}" DIRECTORY)
+            string(REPLACE "@loader_path" "${BINARY_DIR}" RESOLVED_PATH "${DEP_PATH}")
+            if(NOT EXISTS "${RESOLVED_PATH}")
+                message(FATAL_ERROR
+                    "Verification FAILED: ${BINARY_NAME} needs ${DEP_PATH}, which is not bundled")
+            endif()
+        elseif(NOT DEP_PATH MATCHES "^(@executable_path/|/usr/lib/|/System/)")
+            message(FATAL_ERROR
+                "Verification FAILED: ${BINARY_NAME} depends on ${DEP_PATH}, "
+                "which does not exist on other Macs")
+        endif()
+    endforeach()
+endfunction()
 
-execute_process(
-    COMMAND otool -L "${BUNDLED_LWS}"
-    OUTPUT_VARIABLE LWS_DEPS
-    RESULT_VARIABLE OTOOL_RESULT
-)
-if(NOT OTOOL_RESULT EQUAL 0)
-    message(FATAL_ERROR "Verification failed: otool -L could not read ${BUNDLED_LWS}")
-endif()
-message(STATUS "${LWS_DYLIB_NAME} dependencies:\n${LWS_DEPS}")
-if(LWS_DEPS MATCHES "/opt/homebrew|/usr/local/Cellar|/usr/local/opt")
-    message(FATAL_ERROR "Verification FAILED: Homebrew paths still present in ${LWS_DYLIB_NAME}")
-endif()
-
-execute_process(
-    COMMAND otool -L "${BUNDLED_SSL}"
-    OUTPUT_VARIABLE SSL_DEPS
-    RESULT_VARIABLE OTOOL_RESULT
-)
-if(NOT OTOOL_RESULT EQUAL 0)
-    message(FATAL_ERROR "Verification failed: otool -L could not read ${BUNDLED_SSL}")
-endif()
-message(STATUS "${SSL_DYLIB_NAME} dependencies:\n${SSL_DEPS}")
-if(SSL_DEPS MATCHES "/opt/homebrew|/usr/local/Cellar|/usr/local/opt")
-    message(FATAL_ERROR "Verification FAILED: Homebrew paths still present in ${SSL_DYLIB_NAME}")
-endif()
-
-execute_process(
-    COMMAND otool -L "${BUNDLED_CRYPTO}"
-    OUTPUT_VARIABLE CRYPTO_DEPS
-    RESULT_VARIABLE OTOOL_RESULT
-)
-if(NOT OTOOL_RESULT EQUAL 0)
-    message(FATAL_ERROR "Verification failed: otool -L could not read ${BUNDLED_CRYPTO}")
-endif()
-message(STATUS "${CRYPTO_DYLIB_NAME} dependencies:\n${CRYPTO_DEPS}")
-if(CRYPTO_DEPS MATCHES "/opt/homebrew|/usr/local/Cellar|/usr/local/opt")
-    message(FATAL_ERROR "Verification FAILED: Homebrew paths still present in ${CRYPTO_DYLIB_NAME}")
-endif()
+verify_dependencies("${EXECUTABLE}")
+verify_dependencies("${BUNDLED_LWS}")
+verify_dependencies("${BUNDLED_SSL}")
+verify_dependencies("${BUNDLED_CRYPTO}")
