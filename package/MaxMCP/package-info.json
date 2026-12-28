@@ -1,11 +1,18 @@
 {
   "name": "MaxMCP",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "displayname": "MaxMCP",
   "author": "Signal compose",
   "description": "MCP Server for Max/MSP - control Max patches with Claude Code using natural language. Requires the bundled Node.js bridge (support/bridge) and a Claude Code client.",
   "website": "https://github.com/signalcompose/MaxMCP",
-  "tags": ["MCP", "AI", "automation", "Claude", "code-generation", "protocol"],
+  "tags": [
+    "MCP",
+    "AI",
+    "automation",
+    "Claude",
+    "code-generation",
+    "protocol"
+  ],
   "max_version_min": "9.0.0",
   "max_version_max": "none",
   "os": {
@@ -23,7 +30,9 @@
   "externals": {
     "maxmcp": {
       "description": "MaxMCP unified object - MCP server and patch registration for Claude Code control",
-      "platforms": ["mac"]
+      "platforms": [
+        "mac"
+      ]
     }
   },
   "filelist": {

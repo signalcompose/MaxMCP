@@ -28,7 +28,7 @@
 
 // Reported to MCP clients in serverInfo. Release Please updates this line: keep the marker
 // comment, and do not edit the number by hand.
-static constexpr const char* SERVER_VERSION = "1.2.0";  // x-release-please-version
+static constexpr const char* SERVER_VERSION = "1.2.1";  // x-release-please-version
 
 // Static member initialization
 MCPServer* MCPServer::instance_ = nullptr;
