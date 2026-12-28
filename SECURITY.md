@@ -70,7 +70,7 @@ When using MaxMCP:
 
 MaxMCP bundles these security-critical libraries:
 
-- **OpenSSL 3.x**: For TLS/SSL support
+- **OpenSSL**: For TLS/SSL support (the version that Homebrew's libwebsockets links to, currently 4.x)
 - **libwebsockets**: For WebSocket protocol
 
 We monitor security advisories for these libraries and update them promptly when vulnerabilities are discovered.

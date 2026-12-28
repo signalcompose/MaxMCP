@@ -10,7 +10,7 @@
   "max_version_max": "none",
   "os": {
     "macintosh": {
-      "min_version": "13.0"
+      "min_version": "26.0"
     }
   },
   "package_extra": {

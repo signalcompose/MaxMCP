@@ -13,7 +13,9 @@ on:
 jobs:
   build-macos:
     name: Build macOS Binary (arm64)
-    runs-on: macos-latest
+    # Pinned: the bundled Homebrew libraries require the runner's macOS version or
+    # later, so this must match min_version in package-info.json.
+    runs-on: macos-26
     env:
       TAG_NAME: ${{ inputs.tag_name || github.event.release.tag_name }}
     steps:

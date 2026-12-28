@@ -165,7 +165,7 @@ Follow this exact order to reproduce the working installation from our latest de
    ```bash
    brew install cmake nlohmann-json libwebsockets openssl
    ```
-   - Requires macOS 13+, Xcode CLT, Max 9.1+, Node 18+, npm 9+.
+   - Requires macOS 26+ (Apple Silicon), Xcode CLT, Max 9.1+, Node 18+, npm 9+.
 
 3. **Install bridge dependencies**
    ```bash

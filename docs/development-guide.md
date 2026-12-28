@@ -198,7 +198,7 @@ The CMakeLists.txt handles:
 - Max SDK integration (`max-pretarget.cmake` / `max-posttarget.cmake`)
 - Dependencies: `nlohmann_json`, `libwebsockets`
 - Source organization: `UTILS_SRC`, `TOOLS_SRC`, `PROJECT_SRC`
-- **dylib bundling** (macOS): Copies libwebsockets, libssl, libcrypto into `.mxo/Contents/Frameworks/` and fixes install names. Skippable with `-DSKIP_BUNDLE_DEPS=ON` for CI.
+- **dylib bundling** (macOS): Copies libwebsockets, libssl, libcrypto into `.mxo/Contents/Frameworks/` and fixes install names. The build fails if a bundled binary depends on a library outside the bundle. If one needs a newer macOS than `min_version` in `package-info.json`, a Release build fails and other builds only warn. Skippable with `-DSKIP_BUNDLE_DEPS=ON` for CI.
 - **Ad-hoc code signing** (macOS): Automatically signs the `.mxo` bundle post-build.
 - Optional unit tests: `-DBUILD_TESTS=ON`
 

@@ -43,7 +43,7 @@ Max/MSP Patches
 - **MCP Protocol**: stdio-based JSON-RPC
 - **JSON Library**: nlohmann/json 3.11.0+
 - **WebSocket**: libwebsockets (installed via Homebrew, bundled into .mxo at build time)
-- **TLS**: OpenSSL 3.x (installed via Homebrew, bundled into .mxo at build time)
+- **TLS**: OpenSSL 4.x (installed via Homebrew, bundled into .mxo at build time)
 - **Code Signing**: Ad-hoc signature (auto-applied)
 - **Distribution**: Max Package
 
@@ -72,7 +72,7 @@ Use this path if you're cloning the repository and want to build the external yo
    ```bash
    brew install cmake nlohmann-json libwebsockets openssl
    ```
-   - Requires macOS 13+, Xcode Command Line Tools, Max 9.1+, Node.js 18+ with npm.
+   - Requires macOS 26+ (Apple Silicon), Xcode Command Line Tools, Max 9.1+, Node.js 18+ with npm.
 3. **Fetch the Max SDK with submodules**
    ```bash
    git clone --branch v8.2.0 https://github.com/Cycling74/max-sdk.git --recursive max-sdk

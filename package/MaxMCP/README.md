@@ -19,11 +19,11 @@ MaxMCP is a native C++ external that implements the Model Context Protocol (MCP)
 
 ## Requirements
 
-- **Max 9.0+** (Apple Silicon / arm64 macOS, 13.0+)
+- **Max 9.0+** (Apple Silicon / arm64, macOS 26.0+)
 - **Node.js 18+** with npm — required by the WebSocket bridge that connects Claude Code to Max
 - **Claude Code** (the MCP client)
 
-> libwebsockets and OpenSSL are bundled into `maxmcp.mxo` at build time, so no extra C/C++ runtime install is required.
+> libwebsockets and OpenSSL are bundled into `maxmcp.mxo` at build time, so no extra C/C++ runtime install is required. The bundled libraries are built for macOS 26, so earlier versions are not supported.
 
 ---
 
