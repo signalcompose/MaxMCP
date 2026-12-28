@@ -5,6 +5,24 @@ All notable changes to MaxMCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1](https://github.com/signalcompose/MaxMCP/compare/v1.2.0...v1.2.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **build:** bundle the OpenSSL that libwebsockets links to ([fc25e3b](https://github.com/signalcompose/MaxMCP/commit/fc25e3b412bed2a1704f5b4baddde43046fddef0)), closes [#94](https://github.com/signalcompose/MaxMCP/issues/94)
+* **package:** align macOS requirement and signing docs ([b80b1a4](https://github.com/signalcompose/MaxMCP/commit/b80b1a4d8daa9d4647b1579cd4ad8c1d21178aa3)), closes [#94](https://github.com/signalcompose/MaxMCP/issues/94)
+* **package:** correct bridge file list and signed release steps ([384143f](https://github.com/signalcompose/MaxMCP/commit/384143f6a6bac9e51c9b0d86a85f994d929044e8)), closes [#94](https://github.com/signalcompose/MaxMCP/issues/94)
+* **package:** drop os.platform array that blocked external loading ([bc4ea37](https://github.com/signalcompose/MaxMCP/commit/bc4ea37db9e165fe85464ad86bcca16877d51e7c))
+* **package:** prepare MaxMCP for Package Manager submission ([ce35def](https://github.com/signalcompose/MaxMCP/commit/ce35defcba7c25c2ee1542690cb36fdd084b7a35))
+* **package:** require macOS 26.0 ([e726394](https://github.com/signalcompose/MaxMCP/commit/e726394371f44ba96410db5b5821848d2108abf8)), closes [#94](https://github.com/signalcompose/MaxMCP/issues/94)
+* **package:** stop signing when the identity is ambiguous ([e684863](https://github.com/signalcompose/MaxMCP/commit/e68486306ef1f2091a7264a611cd004d4db44d1f)), closes [#94](https://github.com/signalcompose/MaxMCP/issues/94)
+* **package:** sync CFBundleIdentifier with codesign identifier ([6d346b1](https://github.com/signalcompose/MaxMCP/commit/6d346b13af90ea4c2888a9064ec66d7531e60d79))
+* **release:** let Release Please read its config file ([1317d91](https://github.com/signalcompose/MaxMCP/commit/1317d91a1649b7bb20ab73e0b46355dada56b949)), closes [#94](https://github.com/signalcompose/MaxMCP/issues/94)
+* **server:** report the released version in serverInfo ([def0570](https://github.com/signalcompose/MaxMCP/commit/def0570700a7f4029b75079f6fa3b968cd9d17a3))
+* **server:** restrict WebSocket server to local non-browser clients ([d4a0a11](https://github.com/signalcompose/MaxMCP/commit/d4a0a11b9bb7833ae71edc308f2cb9fc0f83433b))
+* **server:** restrict WebSocket server to local non-browser clients ([5f68a9d](https://github.com/signalcompose/MaxMCP/commit/5f68a9db4c1e338be8d7581f0dcfec7c9154b4eb))
+
 ## [1.2.0](https://github.com/signalcompose/maxmcp/compare/v1.1.0...v1.2.0) (2026-06-05)
 
 
