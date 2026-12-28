@@ -17,6 +17,10 @@
 #   LWS_DYLIB        - Full path to source libwebsockets dylib
 #   SSL_DYLIB        - Full path to source libssl dylib
 #   CRYPTO_DYLIB     - Full path to source libcrypto dylib
+#
+# Optional variables (passed via -D):
+#   BUILD_TYPE       - CMake configuration. "Release" turns the minimum macOS
+#                      check from a warning into an error.
 
 cmake_minimum_required(VERSION 3.19)
 
@@ -189,56 +193,89 @@ message(STATUS "=== Install names fixed ===")
 message(STATUS "")
 message(STATUS "=== Verification ===")
 
-execute_process(
-    COMMAND otool -L "${EXECUTABLE}"
-    OUTPUT_VARIABLE EXEC_DEPS
-    RESULT_VARIABLE OTOOL_RESULT
-)
-if(NOT OTOOL_RESULT EQUAL 0)
-    message(FATAL_ERROR "Verification failed: otool -L could not read ${EXECUTABLE}")
-endif()
-message(STATUS "Executable dependencies:\n${EXEC_DEPS}")
+# Helper: Fail if a binary depends on anything outside the bundle, Max, or macOS.
+# Allowed paths are listed instead of known Homebrew prefixes, because Homebrew
+# can be installed anywhere.
+function(verify_dependencies BINARY_PATH)
+    get_filename_component(BINARY_NAME "${BINARY_PATH}" NAME)
+    execute_process(
+        COMMAND otool -L "${BINARY_PATH}"
+        OUTPUT_VARIABLE DEPS
+        RESULT_VARIABLE OTOOL_RESULT
+    )
+    if(NOT OTOOL_RESULT EQUAL 0)
+        message(FATAL_ERROR "Verification failed: otool -L could not read ${BINARY_PATH}")
+    endif()
+    message(STATUS "${BINARY_NAME} dependencies:\n${DEPS}")
 
-# Validate that no Homebrew paths remain in executable
-if(EXEC_DEPS MATCHES "/opt/homebrew|/usr/local/Cellar|/usr/local/opt")
-    message(FATAL_ERROR "Verification FAILED: Homebrew paths still present in executable")
-endif()
+    # Dependency lines start with a tab; the header line does not
+    string(REGEX MATCHALL "\t[^\n]+" DEP_LINES "${DEPS}")
+    if(NOT DEP_LINES)
+        message(FATAL_ERROR "Verification failed: no dependencies found in ${BINARY_PATH}")
+    endif()
+    foreach(DEP_LINE IN LISTS DEP_LINES)
+        string(REGEX REPLACE "^\t(.*) \\(compatibility.*$" "\\1" DEP_PATH "${DEP_LINE}")
+        if(DEP_PATH MATCHES "^@loader_path/")
+            # Bundled: the file must exist in the bundle
+            get_filename_component(BINARY_DIR "${BINARY_PATH}" DIRECTORY)
+            string(REPLACE "@loader_path" "${BINARY_DIR}" RESOLVED_PATH "${DEP_PATH}")
+            if(NOT EXISTS "${RESOLVED_PATH}")
+                message(FATAL_ERROR
+                    "Verification FAILED: ${BINARY_NAME} needs ${DEP_PATH}, which is not bundled")
+            endif()
+        elseif(NOT DEP_PATH MATCHES "^(@executable_path/|/usr/lib/|/System/)")
+            message(FATAL_ERROR
+                "Verification FAILED: ${BINARY_NAME} depends on ${DEP_PATH}, "
+                "which does not exist on other Macs")
+        endif()
+    endforeach()
+endfunction()
 
-execute_process(
-    COMMAND otool -L "${BUNDLED_LWS}"
-    OUTPUT_VARIABLE LWS_DEPS
-    RESULT_VARIABLE OTOOL_RESULT
-)
-if(NOT OTOOL_RESULT EQUAL 0)
-    message(FATAL_ERROR "Verification failed: otool -L could not read ${BUNDLED_LWS}")
-endif()
-message(STATUS "${LWS_DYLIB_NAME} dependencies:\n${LWS_DEPS}")
-if(LWS_DEPS MATCHES "/opt/homebrew|/usr/local/Cellar|/usr/local/opt")
-    message(FATAL_ERROR "Verification FAILED: Homebrew paths still present in ${LWS_DYLIB_NAME}")
-endif()
+# Helper: Check that no binary needs a newer macOS than package-info.json promises.
+# Homebrew dylibs target the macOS version of the Mac they were installed on, so
+# upgrading the build Mac can raise the requirement without any change here.
+# Only Release builds fail: other builds are for the Mac that made them.
+function(verify_min_macos BINARY_PATH SUPPORTED_VERSION)
+    get_filename_component(BINARY_NAME "${BINARY_PATH}" NAME)
+    execute_process(
+        COMMAND otool -l "${BINARY_PATH}"
+        OUTPUT_VARIABLE LOAD_COMMANDS
+        RESULT_VARIABLE OTOOL_RESULT
+    )
+    if(NOT OTOOL_RESULT EQUAL 0)
+        message(FATAL_ERROR "Verification failed: otool -l could not read ${BINARY_PATH}")
+    endif()
 
-execute_process(
-    COMMAND otool -L "${BUNDLED_SSL}"
-    OUTPUT_VARIABLE SSL_DEPS
-    RESULT_VARIABLE OTOOL_RESULT
-)
-if(NOT OTOOL_RESULT EQUAL 0)
-    message(FATAL_ERROR "Verification failed: otool -L could not read ${BUNDLED_SSL}")
-endif()
-message(STATUS "${SSL_DYLIB_NAME} dependencies:\n${SSL_DEPS}")
-if(SSL_DEPS MATCHES "/opt/homebrew|/usr/local/Cellar|/usr/local/opt")
-    message(FATAL_ERROR "Verification FAILED: Homebrew paths still present in ${SSL_DYLIB_NAME}")
-endif()
+    # LC_BUILD_VERSION has "minos X"; the older LC_VERSION_MIN_MACOSX has "version X"
+    string(REGEX MATCHALL
+        "(minos|LC_VERSION_MIN_MACOSX\n *cmdsize [0-9]+\n *version) [0-9.]+"
+        MIN_VERSION_LINES "${LOAD_COMMANDS}")
+    if(NOT MIN_VERSION_LINES)
+        message(FATAL_ERROR
+            "Verification failed: no minimum macOS version found in ${BINARY_PATH}")
+    endif()
+    foreach(MIN_VERSION_LINE IN LISTS MIN_VERSION_LINES)
+        string(REGEX MATCH "[0-9.]+$" MIN_VERSION "${MIN_VERSION_LINE}")
+        message(STATUS "${BINARY_NAME} requires macOS ${MIN_VERSION}")
+        if(MIN_VERSION VERSION_GREATER SUPPORTED_VERSION)
+            if(BUILD_TYPE STREQUAL "Release")
+                set(MESSAGE_LEVEL FATAL_ERROR)
+            else()
+                set(MESSAGE_LEVEL WARNING)
+            endif()
+            message(${MESSAGE_LEVEL}
+                "${BINARY_NAME} requires macOS ${MIN_VERSION}, but package-info.json supports "
+                "${SUPPORTED_VERSION} and later. Do not distribute this build. For a release, "
+                "build on an older macOS, or raise min_version there and in the documentation")
+        endif()
+    endforeach()
+endfunction()
 
-execute_process(
-    COMMAND otool -L "${BUNDLED_CRYPTO}"
-    OUTPUT_VARIABLE CRYPTO_DEPS
-    RESULT_VARIABLE OTOOL_RESULT
-)
-if(NOT OTOOL_RESULT EQUAL 0)
-    message(FATAL_ERROR "Verification failed: otool -L could not read ${BUNDLED_CRYPTO}")
-endif()
-message(STATUS "${CRYPTO_DYLIB_NAME} dependencies:\n${CRYPTO_DEPS}")
-if(CRYPTO_DEPS MATCHES "/opt/homebrew|/usr/local/Cellar|/usr/local/opt")
-    message(FATAL_ERROR "Verification FAILED: Homebrew paths still present in ${CRYPTO_DYLIB_NAME}")
-endif()
+file(READ "${CMAKE_CURRENT_LIST_DIR}/../package/MaxMCP/package-info.json" PACKAGE_INFO)
+string(JSON SUPPORTED_MACOS GET "${PACKAGE_INFO}" os macintosh min_version)
+message(STATUS "Supported macOS (package-info.json): ${SUPPORTED_MACOS}")
+
+foreach(BINARY IN ITEMS "${EXECUTABLE}" "${BUNDLED_LWS}" "${BUNDLED_SSL}" "${BUNDLED_CRYPTO}")
+    verify_dependencies("${BINARY}")
+    verify_min_macos("${BINARY}" "${SUPPORTED_MACOS}")
+endforeach()

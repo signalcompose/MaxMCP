@@ -255,9 +255,9 @@ Develop a native MCP server external object for Max/MSP, enabling Claude Code to
 - **Rationale**: Max 9 introduces key API improvements
 
 #### NFR-7: Operating Systems
-- **Requirement**: macOS 10.15+ and Windows 10+
-- **Architecture**: macOS Universal (arm64/x64), Windows x64
-- **Rationale**: Cover 95% of Max users
+- **Requirement**: macOS 26.0+ and Windows 10+
+- **Architecture**: macOS arm64, Windows x64
+- **Rationale**: The bundled Homebrew libraries are arm64-only and built for macOS 26
 
 #### NFR-8: Max SDK
 - **Requirement**: Max SDK v8.2.0

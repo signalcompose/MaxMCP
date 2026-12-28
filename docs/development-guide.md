@@ -198,7 +198,7 @@ The CMakeLists.txt handles:
 - Max SDK integration (`max-pretarget.cmake` / `max-posttarget.cmake`)
 - Dependencies: `nlohmann_json`, `libwebsockets`
 - Source organization: `UTILS_SRC`, `TOOLS_SRC`, `PROJECT_SRC`
-- **dylib bundling** (macOS): Copies libwebsockets, libssl, libcrypto into `.mxo/Contents/Frameworks/` and fixes install names. Skippable with `-DSKIP_BUNDLE_DEPS=ON` for CI.
+- **dylib bundling** (macOS): Copies libwebsockets, libssl, libcrypto into `.mxo/Contents/Frameworks/` and fixes install names. The build fails if a bundled binary depends on a library outside the bundle. If one needs a newer macOS than `min_version` in `package-info.json`, a Release build fails and other builds only warn. Skippable with `-DSKIP_BUNDLE_DEPS=ON` for CI.
 - **Ad-hoc code signing** (macOS): Automatically signs the `.mxo` bundle post-build.
 - Optional unit tests: `-DBUILD_TESTS=ON`
 
@@ -531,19 +531,15 @@ valgrind --leak-check=full --tool=memcheck build/maxmcp.mxo
 ### 9.1 Build for Distribution
 
 ```bash
-# Build and deploy
-./build.sh Release && ./deploy.sh
-
-# macOS Universal Binary (arm64 + x86_64) - manual
-cmake -B build -S . \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
-cmake --build build
+# Build, sign, and deploy (macOS, arm64 only)
+./build.sh Release && ./sign.sh && ./deploy.sh
 
 # Windows 64-bit (future)
 # cmake -B build -S . -G "Visual Studio 17 2022" -A x64
 # cmake --build build --config Release
 ```
+
+See 9.4 for signing, and 9.5 for publishing the signed zip to a GitHub release.
 
 ### 9.2 Package Structure
 
@@ -600,12 +596,177 @@ This script automatically:
 #### Typical workflow
 
 ```bash
+# Local development
 ./build.sh --test && ./deploy.sh
+
+# Distribution (signed): insert sign.sh between build and deploy
+./build.sh Release && ./sign.sh && ./deploy.sh
 ```
+
+The order matters for distribution: `sign.sh` must run **after** `build.sh`
+(which produces the external) and **before** `deploy.sh` (which copies the
+package). `cp -R`/`ditto` preserve the code signature and stapled ticket, so
+the deployed copy stays signed and notarized. Running only `build → deploy`
+ships an ad-hoc-signed build that other Macs will reject. See 9.4 below.
 
 After deploy:
 1. Restart Max to load the updated external
 2. If using Claude Code with MCP, restart Claude Code to reconnect
+
+### 9.4 Code Signing & Notarization (macOS)
+
+For distribution (e.g. submission to the Cycling '74 Package Manager), the
+external must be signed with a **Developer ID Application** certificate and
+**notarized** by Apple, otherwise Gatekeeper blocks it on other users' Macs.
+This is handled by [`sign.sh`](../sign.sh).
+
+> ⚠️ **Security (public repo):** never commit signing secrets. The `.p12`
+> private key, App Store Connect API key (`AuthKey_*.p8`), Apple ID, and
+> app-specific passwords must stay local. Notarization credentials live in
+> the keychain (via `notarytool store-credentials`), never in a file in the
+> repo. `.gitignore` already blocks `*.p12`, `*.p8`, `*.cer`, etc. — keep it
+> that way. All identifiers below are placeholders.
+
+#### Prerequisites
+
+1. **Apple Developer Program** membership (the company account).
+2. A **Developer ID Application** certificate in your login keychain, with
+   its private key. Verify:
+   ```bash
+   security find-identity -v -p codesigning
+   # → "Developer ID Application: <COMPANY> (<TEAM_ID>)"
+   ```
+   If it is missing, either create it (Xcode → Settings → Accounts → Manage
+   Certificates → "+" → Developer ID Application; requires Account Holder, or
+   Admin if enabled by the Account Holder) or import a `.p12` exported from
+   the machine that created it. If more than one is listed, `sign.sh` stops
+   until you choose one by its 40-digit hash, which the command above prints
+   (a renewed certificate can have the same name as the old one):
+   ```bash
+   export MAXMCP_SIGN_IDENTITY="<CERTIFICATE_HASH>"
+   ```
+3. **App Store Connect API key** for notarization (recommended over an
+   Apple ID + app-specific password; no interactive password, CI-friendly).
+
+#### One-time: store notarization credentials
+
+This stores the credentials in the keychain under the profile "MaxMCPNotary".
+With an App Store Connect API key:
+
+```bash
+./sign.sh --setup-credentials --key AuthKey_XXXX.p8 --key-id <KEY_ID> --issuer <ISSUER_ID>
+```
+
+Or answer the prompts (API key, or Apple ID / Team ID / app-specific password):
+
+```bash
+./sign.sh --setup-credentials
+```
+
+#### Sign + notarize + staple
+
+Build the external (`package/MaxMCP/externals/maxmcp.mxo`), then sign,
+notarize, and staple it:
+
+```bash
+./build.sh Release && ./sign.sh
+```
+
+To check the certificate quickly without notarizing:
+
+```bash
+./sign.sh --sign-only
+```
+
+`sign.sh` signs the bundled dylibs first (`libcrypto`, `libssl`,
+`libwebsockets`), then the bundle, all with hardened runtime and a secure
+timestamp. Max's own frameworks (`MaxAudioAPI`, `JitterAPI`) are referenced
+via `@executable_path` and provided by Max at runtime, so they are not
+bundled or signed.
+
+#### Verify on a clean Mac
+
+After notarization, confirm Gatekeeper acceptance on a Mac that has never
+seen the build (download via browser so the quarantine attribute is set):
+
+```bash
+xcrun stapler validate package/MaxMCP/externals/maxmcp.mxo
+codesign --verify --strict --verbose=2 package/MaxMCP/externals/maxmcp.mxo
+```
+
+> **Note:** the initial release targets **arm64 only** (Apple Silicon).
+> Do not declare this as `os.macintosh.platform: ["aarch64"]` in
+> `package-info.json`: with `aarch64` alone, Max rejects the package
+> ("64-bit architecture unsupported"). The requirement is stated in the
+> package README instead. Universal Binary (arm64 + x86_64) is a follow-up —
+> it requires universal builds of `libwebsockets` and `openssl`, both
+> permissively licensed (MIT / Apache 2.0) and therefore free to rebuild and
+> bundle.
+
+### 9.5 Publishing the Signed Release Zip
+
+CI does not sign. When a release is created, `release-assets.yml` attaches an
+**ad-hoc-signed** zip that Gatekeeper rejects on other Macs. After every
+release, replace it by hand with a signed and notarized one. Do this right
+away: until then, users download the rejected build.
+
+Run steps 2–5 in the same terminal, starting at the repository root. **If a
+step stops partway, fix the cause and do not continue to the next step.**
+
+1. Merge the Release Please PR, then wait for the "Release Assets" workflow to
+   finish. Uploading earlier makes the workflow fail on the existing files.
+2. Build and sign from the release tag. The commands stop before building if
+   there are uncommitted changes, stray files in the package, or a version that
+   does not match the tag. `externals` is removed first because Git ignores the
+   externals in it, so the checks above do not report old ones. Continue only if
+   the output ends with
+   "Sign & Notarize Complete" and its closing notes:
+
+   ```bash
+   TAG=vX.Y.Z
+   git fetch --tags &&
+     test -z "$(git status --porcelain --untracked-files=no)" &&
+     git switch --detach "$TAG" &&
+     test -z "$(git status --porcelain package/MaxMCP)" &&
+     grep "\"version\": \"${TAG#v}\"" package/MaxMCP/package-info.json &&
+     rm -rf package/MaxMCP/externals &&
+     ./build.sh Release --clean &&
+     ./sign.sh
+   ```
+
+   If it stops without a message, run `git status` to find the changes.
+
+3. Create the zip and its checksum. Use the same file names as CI, and leave
+   out `node_modules` (users install it from `00-index.maxpat`):
+
+   ```bash
+   ZIP="MaxMCP-${TAG}-macos-arm64.zip"
+   cd package &&
+     rm -f "$ZIP" &&
+     zip -ry "$ZIP" MaxMCP -x 'MaxMCP/support/bridge/node_modules/*' '*.DS_Store' &&
+     shasum -a 256 "$ZIP" > checksums.txt
+   ```
+
+4. Check the zip itself, not only the build output. Continue only if the output
+   ends with "The validate action worked!":
+
+   ```bash
+   CHECK_DIR="$(mktemp -d)" &&
+     unzip -q "$ZIP" -d "$CHECK_DIR" &&
+     codesign --verify --strict --verbose=2 "$CHECK_DIR/MaxMCP/externals/maxmcp.mxo" &&
+     xcrun stapler validate "$CHECK_DIR/MaxMCP/externals/maxmcp.mxo"
+   ```
+
+5. Replace both files on the release, then return to the repository root and
+   switch back to your branch:
+
+   ```bash
+   gh release upload "$TAG" "$ZIP" checksums.txt --clobber
+   cd ..
+   ```
+
+6. Download the zip in a browser on a clean Mac, and confirm that Max loads
+   `[maxmcp]` without a Gatekeeper dialog.
 
 ---
 

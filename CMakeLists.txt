@@ -178,14 +178,31 @@ if(APPLE AND NOT SKIP_BUNDLE_DEPS)
         message(FATAL_ERROR "Could not find versioned ${LIBNAME} dylib in ${PREFIX}/lib/")
     endfunction()
 
-    # Detect Homebrew package paths
-    get_homebrew_prefix("libwebsockets" LWS_PREFIX)
-    get_homebrew_prefix("openssl@3" OPENSSL_PREFIX)
+    # Helper: Find the dylib that DYLIB_PATH is actually linked against
+    function(find_linked_dylib DYLIB_PATH LIBNAME RESULT_VAR)
+        execute_process(
+            COMMAND otool -L "${DYLIB_PATH}"
+            OUTPUT_VARIABLE OTOOL_OUTPUT
+            RESULT_VARIABLE OTOOL_RESULT
+        )
+        if(NOT OTOOL_RESULT EQUAL 0)
+            message(FATAL_ERROR "otool -L failed for ${DYLIB_PATH}")
+        endif()
+        string(REGEX MATCH "\t(/[^\n]*/${LIBNAME}\\.[^/\n]*dylib) \\(" MATCH "${OTOOL_OUTPUT}")
+        if(NOT MATCH OR NOT EXISTS "${CMAKE_MATCH_1}")
+            message(FATAL_ERROR
+                "Could not find the ${LIBNAME} that ${DYLIB_PATH} links to:\n${OTOOL_OUTPUT}")
+        endif()
+        set(${RESULT_VAR} "${CMAKE_MATCH_1}" PARENT_SCOPE)
+    endfunction()
 
-    # Find versioned dylibs
+    # Find the dylibs to bundle. OpenSSL is taken from libwebsockets' own
+    # dependencies instead of a fixed Homebrew formula: bundling a different
+    # major version makes the external fail to load.
+    get_homebrew_prefix("libwebsockets" LWS_PREFIX)
     find_versioned_dylib("${LWS_PREFIX}" "libwebsockets" LWS_DYLIB)
-    find_versioned_dylib("${OPENSSL_PREFIX}" "libssl" SSL_DYLIB)
-    find_versioned_dylib("${OPENSSL_PREFIX}" "libcrypto" CRYPTO_DYLIB)
+    find_linked_dylib("${LWS_DYLIB}" "libssl" SSL_DYLIB)
+    find_linked_dylib("${LWS_DYLIB}" "libcrypto" CRYPTO_DYLIB)
 
     # Extract filenames
     get_filename_component(LWS_DYLIB_NAME "${LWS_DYLIB}" NAME)
@@ -197,8 +214,11 @@ if(APPLE AND NOT SKIP_BUNDLE_DEPS)
     message(STATUS "  ${SSL_DYLIB_NAME} <- ${SSL_DYLIB}")
     message(STATUS "  ${CRYPTO_DYLIB_NAME} <- ${CRYPTO_DYLIB}")
 
-    # Create Frameworks directory and copy dylibs
+    # Recreate the Frameworks directory and copy dylibs. The bundle is output
+    # outside the build directory, so dylibs from earlier builds would remain.
     add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E rm -rf
+            "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>/Contents/Frameworks"
         COMMAND ${CMAKE_COMMAND} -E make_directory
             "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>/Contents/Frameworks"
         COMMAND ${CMAKE_COMMAND} -E copy "${LWS_DYLIB}"
@@ -219,6 +239,7 @@ if(APPLE AND NOT SKIP_BUNDLE_DEPS)
         COMMAND ${CMAKE_COMMAND}
             -DBUNDLE_DIR=$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>
             -DOUTPUT_NAME=${OUTPUT_NAME}
+            -DBUILD_TYPE=$<CONFIG>
             -DLWS_DYLIB_NAME=${LWS_DYLIB_NAME}
             -DSSL_DYLIB_NAME=${SSL_DYLIB_NAME}
             -DCRYPTO_DYLIB_NAME=${CRYPTO_DYLIB_NAME}
@@ -255,6 +276,14 @@ endif()
 #   cp -R package/MaxMCP ~/Documents/Max\ 9/Packages/
 #
 # For development workflow, see CLAUDE.md "Installing Package Files to Max"
+#
+# Remove the previously installed bundle first: install() merges directories,
+# which would keep outdated dylibs and signature files.
+install(CODE "
+    get_filename_component(BUNDLE_NAME \"$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>\" NAME)
+    file(REMOVE_RECURSE
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/externals/\${BUNDLE_NAME}\")
+")
 install(
     TARGETS ${PROJECT_NAME}
     LIBRARY DESTINATION externals

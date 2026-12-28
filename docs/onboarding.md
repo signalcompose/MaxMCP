@@ -8,7 +8,7 @@ Welcome to MaxMCP! This guide will help you get started with development.
 
 Before you begin, ensure you have:
 
-- **macOS 13+** or **Windows 10+**
+- **macOS 26+** (Apple Silicon) or **Windows 10+**
 - **Max/MSP 9.0+** installed
 - **Xcode Command Line Tools** (macOS) or **Visual Studio 2022** (Windows)
 - **CMake 3.19+**
