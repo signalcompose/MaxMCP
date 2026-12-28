@@ -16,6 +16,14 @@
 
 using json = nlohmann::json;
 
+// Loopback interface: covers both 127.0.0.1 and ::1, so "localhost" works for either family.
+// libwebsockets expects an interface name here, not a hostname ("localhost" fails to bind).
+#ifdef __APPLE__
+static constexpr const char* LOOPBACK_INTERFACE = "lo0";
+#else
+static constexpr const char* LOOPBACK_INTERFACE = "lo";
+#endif
+
 // libwebsockets protocol definition
 static const struct lws_protocols protocols[] = {
     {
@@ -56,9 +64,12 @@ bool WebSocketServer::start() {
     memset(&info, 0, sizeof(info));
 
     info.port = port_;
+    info.iface = LOOPBACK_INTERFACE;  // Never listen on external interfaces
     info.protocols = protocols;
     info.user = this;  // Store pointer to this instance
-    info.options = LWS_SERVER_OPTION_VALIDATE_UTF8;
+    // Without FAIL_UPON_UNABLE_TO_BIND, a missing interface still yields a valid context
+    // and the server would report success while not listening.
+    info.options = LWS_SERVER_OPTION_VALIDATE_UTF8 | LWS_SERVER_OPTION_FAIL_UPON_UNABLE_TO_BIND;
 
     context_ = lws_create_context(&info);
     if (!context_) {
@@ -348,7 +359,18 @@ int WebSocketServer::lws_callback(struct lws* wsi, enum lws_callback_reasons rea
 
     switch (reason) {
     case LWS_CALLBACK_FILTER_PROTOCOL_CONNECTION: {
-        // Called before WebSocket upgrade - check authentication here
+        // Called before WebSocket upgrade - reject unwanted connections here
+
+        // Browsers always send Origin on WebSocket handshakes and are not restricted by the
+        // same-origin policy, so any web page could otherwise reach this server. The MCP bridge
+        // never sends Origin.
+        // Check for presence, not length: -1 means absent, while an empty value returns 0.
+        char origin[1];
+        if (lws_hdr_copy_fragment(wsi, origin, sizeof(origin), WSI_TOKEN_ORIGIN, 0) != -1) {
+            ConsoleLogger::log("Connection rejected: Origin header is not allowed");
+            return -1;
+        }
+
         if (server->require_auth_) {
             char ip[128];
             lws_get_peer_simple(wsi, ip, sizeof(ip));

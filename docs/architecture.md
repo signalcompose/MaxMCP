@@ -453,7 +453,7 @@ maxmcp_free() called
 | Malicious MCP commands | Validate all inputs, no shell execution |
 | Patch corruption | Validate operations before execution |
 | Memory exhaustion | Limit log buffer, monitor memory |
-| Unauthorized access | Local-only WebSocket (localhost) |
+| Unauthorized access | WebSocket server listens on the loopback interface only; connections with an `Origin` header (web browsers) are rejected |
 
 ### 6.2 Input Validation
 

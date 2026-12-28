@@ -253,7 +253,7 @@ Follow this exact order to reproduce the working installation from our latest de
 ### Why stdio + WebSocket Bridge?
 - **Standard**: MCP natively uses stdio; bridge adds no protocol complexity
 - **Reliable**: WebSocket provides persistent connection to Max
-- **Flexible**: Bridge can run locally or remotely
+- **Local only**: The bridge runs on the same Mac as Max; the server accepts loopback connections only
 
 ### Why C++ over JavaScript?
 - **Stability**: No V8 engine quirks, no autowatch issues
