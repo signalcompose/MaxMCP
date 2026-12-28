@@ -639,7 +639,12 @@ This is handled by [`sign.sh`](../sign.sh).
    If it is missing, either create it (Xcode → Settings → Accounts → Manage
    Certificates → "+" → Developer ID Application; requires Account Holder, or
    Admin if enabled by the Account Holder) or import a `.p12` exported from
-   the machine that created it.
+   the machine that created it. If more than one is listed, `sign.sh` stops
+   until you choose one by its 40-digit hash, which the command above prints
+   (a renewed certificate can have the same name as the old one):
+   ```bash
+   export MAXMCP_SIGN_IDENTITY="<CERTIFICATE_HASH>"
+   ```
 3. **App Store Connect API key** for notarization (recommended over an
    Apple ID + app-specific password; no interactive password, CI-friendly).
 
@@ -712,8 +717,9 @@ step stops partway, fix the cause and do not continue to the next step.**
    finish. Uploading earlier makes the workflow fail on the existing files.
 2. Build and sign from the release tag. The commands stop before building if
    there are uncommitted changes, stray files in the package, or a version that
-   does not match the tag. The previous external is removed so that no outdated
-   dylibs remain in the bundle. Continue only if the output ends with
+   does not match the tag. `externals` is removed first because Git ignores the
+   externals in it, so the checks above do not report old ones. Continue only if
+   the output ends with
    "Sign & Notarize Complete" and its closing notes:
 
    ```bash

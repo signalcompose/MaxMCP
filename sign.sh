@@ -25,9 +25,9 @@
 #
 # Configuration (environment variables, all optional):
 #   MAXMCP_SIGN_IDENTITY  Signing identity. Default: "Developer ID Application"
-#                         (matches the only such cert; set the full
-#                          "Developer ID Application: Name (TEAMID)" if you
-#                          have more than one).
+#                         (matches the only such cert; if you have more
+#                          than one, set the 40-digit hash printed by
+#                          `security find-identity -v -p codesigning`).
 #   MAXMCP_NOTARY_PROFILE Keychain profile name for notarytool.
 #                         Default: "MaxMCPNotary"
 #
@@ -86,9 +86,19 @@ if [ ! -d "$MXO" ]; then
     exit 1
 fi
 
-if ! security find-identity -v -p codesigning | grep -q "Developer ID Application"; then
+IDENTITIES="$(security find-identity -v -p codesigning | grep "Developer ID Application" || true)"
+if [ -z "$IDENTITIES" ]; then
     echo "Error: No 'Developer ID Application' certificate found in keychain."
     echo "Check with: security find-identity -v -p codesigning"
+    exit 1
+fi
+# Compare hashes, not lines or names: one certificate can be listed twice, and a
+# renewed certificate has the same name as the old one.
+if [ -z "${MAXMCP_SIGN_IDENTITY:-}" ] &&
+    [ "$(echo "$IDENTITIES" | awk '{print $2}' | sort -u | wc -l)" -gt 1 ]; then
+    echo "Error: More than one 'Developer ID Application' certificate found:"
+    echo "$IDENTITIES"
+    echo "Choose one by setting MAXMCP_SIGN_IDENTITY to its 40-digit hash."
     exit 1
 fi
 echo "[1/7] Signing identity: $SIGN_IDENTITY"
